@@ -37,7 +37,6 @@
     <input type="hidden" name="_subject" value="Nouvelle image collée">
     <input type="hidden" name="_captcha" value="false">
     <input type="hidden" name="_template" value="box">
-    <input type="hidden" name="_next" id="next" value="">
     <label for="note">Note (facultatif, à remplir avant de coller)</label>
     <textarea id="note" name="note" placeholder="Ex. : capture de l'erreur sur le PC 12"></textarea>
     <input type="file" id="attachment" name="attachment" accept="image/*" hidden>
@@ -80,23 +79,30 @@ function send(blob) {
   const file = new File([blob], `capture_${stamp}.${ext}`, { type: blob.type });
 
   // On place l'image collée dans le champ fichier du formulaire, puis on l'envoie
-  // On met l'image dans le champ fichier du formulaire, puis envoi classique
-  const dt = new DataTransfer();
-  dt.items.add(file);
-  attach.files = dt.files;
-  if (!noteEl.value) noteEl.value = '(aucune note)';
-
   busy = true;
   preview(blob);
   setStatus('Envoi en cours…', 'wait');
-  form.submit();
-}
 
-// Retour après envoi : FormSubmit nous renvoie ici avec ?envoye=1
-document.getElementById('next').value = location.origin + location.pathname + '?envoye=1';
-if (new URLSearchParams(location.search).get('envoye') === '1') {
-  setStatus('✅ Image envoyée !', 'ok');
-  history.replaceState(null, '', location.pathname);
+  const fd = new FormData();
+  fd.append('_subject', 'Nouvelle image collée');
+  fd.append('_captcha', 'false');
+  fd.append('_template', 'box');
+  fd.append('note', noteEl.value || '(aucune note)');
+  fd.append('attachment', file);
+
+  // Envoi en arrière-plan : la page ne change pas
+  fetch('https://formsubmit.co/ajax/gegcathy@gmail.com', {
+    method: 'POST',
+    headers: { 'Accept': 'application/json' },
+    body: fd
+  })
+    .then(r => r.json().catch(() => ({ success: 'false', message: 'Réponse illisible (code ' + r.status + ')' })))
+    .then(j => {
+      if (String(j.success) === 'true') { setStatus('✅ Image envoyée !', 'ok'); noteEl.value = ''; }
+      else setStatus('❌ ' + (j.message || 'erreur inconnue'), 'err');
+    })
+    .catch(() => setStatus("❌ Envoi bloqué par le navigateur (extension ou VPN).", 'err'))
+    .finally(() => { busy = false; });
 }
 
 document.addEventListener('paste', e => {
