@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Envoyer une image</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --txt:#1f2328; --muted:#6b7280; --accent:#2563eb; --ok:#15803d; --err:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--txt);
+         min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .card { background:var(--card); width:100%; max-width:560px; border-radius:14px; padding:28px;
+          box-shadow:0 4px 24px rgba(0,0,0,.07); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 20px; color:var(--muted); font-size:.95rem; }
+  label { font-size:.85rem; color:var(--muted); display:block; margin-bottom:6px; }
+  textarea { width:100%; min-height:60px; resize:vertical; padding:10px; border:1px solid #d1d5db; border-radius:8px;
+             font:inherit; margin-bottom:16px; }
+  #zone { border:2px dashed #cbd5e1; border-radius:12px; min-height:220px; display:flex; flex-direction:column;
+          align-items:center; justify-content:center; gap:10px; text-align:center; padding:16px; cursor:pointer;
+          transition:border-color .15s, background .15s; outline:none; }
+  #zone:focus, #zone.drag { border-color:var(--accent); background:#eff6ff; }
+  #zone img { max-width:100%; max-height:300px; border-radius:8px; }
+  kbd { background:#eef0f3; border:1px solid #d1d5db; border-bottom-width:2px; border-radius:5px; padding:1px 6px; font-size:.9em; }
+  #status { margin-top:14px; min-height:1.4em; font-weight:500; }
+  .ok { color:var(--ok); } .err { color:var(--err); } .wait { color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Envoyer une image</h1>
+  <p class="sub">Fais <kbd>Ctrl</kbd> + <kbd>V</kbd> n'importe où sur la page : l'image part directement par mail.</p>
+
+  <!-- Le formulaire est envoyé à FormSubmit, qui transfère le tout par mail -->
+  <form id="form" action="https://formsubmit.co/gegcathy@gmail.com" method="POST"
+        enctype="multipart/form-data" target="sink">
+    <input type="hidden" name="_subject" value="Nouvelle image collée">
+    <input type="hidden" name="_captcha" value="false">
+    <input type="hidden" name="_template" value="box">
+    <label for="note">Note (facultatif, à remplir avant de coller)</label>
+    <textarea id="note" name="note" placeholder="Ex. : capture de l'erreur sur le PC 12"></textarea>
+    <input type="file" id="attachment" name="attachment" accept="image/*" hidden>
+  </form>
+  <iframe name="sink" id="sink" hidden></iframe>
+
+  <div id="zone" tabindex="0">
+    <div>📋 Colle ton image ici<br><small style="color:var(--muted)">ou glisse-dépose un fichier, ou clique pour choisir (max 10 Mo)</small></div>
+  </div>
+  <input type="file" id="picker" accept="image/*" hidden>
+  <div id="status"></div>
+</div>
+
+<script>
+const MAX_MB = 10;
+const form = document.getElementById('form');
+const attach = document.getElementById('attachment');
+const sink = document.getElementById('sink');
+const zone = document.getElementById('zone');
+const picker = document.getElementById('picker');
+const statusEl = document.getElementById('status');
+const noteEl = document.getElementById('note');
+let busy = false;
+
+function setStatus(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || ''; }
+
+function preview(blob) {
+  const url = URL.createObjectURL(blob);
+  zone.innerHTML = '';
+  const img = document.createElement('img');
+  img.src = url; img.onload = () => URL.revokeObjectURL(url);
+  zone.appendChild(img);
+}
+
+sink.addEventListener('load', () => {
+  if (!busy) return;
+  busy = false;
+  setStatus('✅ Image envoyée !', 'ok');
+  noteEl.value = '';
+});
+
+function send(blob) {
+  if (busy) return;
+  if (!blob || !blob.type.startsWith('image/')) { setStatus("Ce n'est pas une image.", 'err'); return; }
+  if (blob.size > MAX_MB * 1024 * 1024) { setStatus(`Image trop lourde (max ${MAX_MB} Mo).`, 'err'); return; }
+
+  const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const file = new File([blob], `capture_${stamp}.${ext}`, { type: blob.type });
+
+  // On place l'image collée dans le champ fichier du formulaire, puis on l'envoie
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  attach.files = dt.files;
+
+  busy = true;
+  preview(blob);
+  setStatus('Envoi en cours…', 'wait');
+  form.submit();
+  setTimeout(() => { if (busy) { busy = false; setStatus('⚠️ Pas de réponse, vérifie ta connexion.', 'err'); } }, 30000);
+}
+
+document.addEventListener('paste', e => {
+  const items = e.clipboardData ? e.clipboardData.items : [];
+  for (const it of items) {
+    if (it.kind === 'file' && it.type.startsWith('image/')) {
+      e.preventDefault();
+      send(it.getAsFile());
+      return;
+    }
+  }
+  if (document.activeElement !== noteEl) setStatus("Le presse-papiers ne contient pas d'image.", 'err');
+});
+
+zone.addEventListener('click', () => picker.click());
+picker.addEventListener('change', () => { if (picker.files[0]) send(picker.files[0]); picker.value = ''; });
+['dragenter','dragover'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.remove('drag'); }));
+zone.addEventListener('drop', e => send(e.dataTransfer.files[0]));
+</script>
+</body>
+</html>
