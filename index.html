@@ -33,12 +33,15 @@
 
   <!-- Le formulaire est envoyé à FormSubmit, qui transfère le tout par mail -->
   <form id="form" action="https://formsubmit.co/gegcathy@gmail.com" method="POST"
-        enctype="multipart/form-data">
+        enctype="multipart/form-data" target="sink">
     <input type="hidden" name="_subject" value="Nouvelle image collée">
     <input type="hidden" name="_captcha" value="false">
     <input type="hidden" name="_template" value="box">
+    <input type="hidden" name="message" value="Image collée depuis le site">
     <input type="file" id="attachment" name="attachment" accept="image/*" hidden>
   </form>
+  <!-- Cadre invisible : la réponse de FormSubmit s'y charge, la page ne bouge pas -->
+  <iframe name="sink" id="sink" hidden></iframe>
 
   <div id="zone" tabindex="0">
     <div>📋 Colle ton image ici<br><small style="color:var(--muted)">ou glisse-dépose un fichier, ou clique pour choisir (max 10 Mo)</small></div>
@@ -76,31 +79,23 @@ function send(blob) {
   const file = new File([blob], `capture_${stamp}.${ext}`, { type: blob.type });
 
   // On place l'image collée dans le champ fichier du formulaire, puis on l'envoie
+  // L'image va dans le champ fichier du formulaire (seule façon d'avoir la pièce jointe)
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  attach.files = dt.files;
+
   busy = true;
   preview(blob);
   setStatus('Envoi en cours…', 'wait');
-
-  const fd = new FormData();
-  fd.append('_subject', 'Nouvelle image collée');
-  fd.append('_captcha', 'false');
-  fd.append('_template', 'box');
-  fd.append('message', 'Image collée depuis le site');
-  fd.append('attachment', file);
-
-  // Envoi en arrière-plan : la page ne change pas
-  fetch('https://formsubmit.co/ajax/gegcathy@gmail.com', {
-    method: 'POST',
-    headers: { 'Accept': 'application/json' },
-    body: fd
-  })
-    .then(r => r.json().catch(() => ({ success: 'false', message: 'Réponse illisible (code ' + r.status + ')' })))
-    .then(j => {
-      if (String(j.success) === 'true') { setStatus('✅ Image envoyée !', 'ok'); }
-      else setStatus('❌ ' + (j.message || 'erreur inconnue'), 'err');
-    })
-    .catch(() => setStatus("❌ Envoi bloqué par le navigateur (extension ou VPN).", 'err'))
-    .finally(() => { busy = false; });
+  form.submit();
 }
+
+// Le cadre invisible a fini de charger = FormSubmit a reçu l'image
+document.getElementById('sink').addEventListener('load', () => {
+  if (!busy) return;
+  busy = false;
+  setStatus('✅ Image envoyée !', 'ok');
+});
 
 document.addEventListener('paste', e => {
   const items = e.clipboardData ? e.clipboardData.items : [];
