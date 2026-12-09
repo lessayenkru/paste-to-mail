@@ -37,8 +37,6 @@
     <input type="hidden" name="_subject" value="Nouvelle image collée">
     <input type="hidden" name="_captcha" value="false">
     <input type="hidden" name="_template" value="box">
-    <label for="note">Note (facultatif, à remplir avant de coller)</label>
-    <textarea id="note" name="note" placeholder="Ex. : capture de l'erreur sur le PC 12"></textarea>
     <input type="file" id="attachment" name="attachment" accept="image/*" hidden>
   </form>
 
@@ -56,7 +54,6 @@ const attach = document.getElementById('attachment');
 const zone = document.getElementById('zone');
 const picker = document.getElementById('picker');
 const statusEl = document.getElementById('status');
-const noteEl = document.getElementById('note');
 let busy = false;
 
 function setStatus(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || ''; }
@@ -87,7 +84,7 @@ function send(blob) {
   fd.append('_subject', 'Nouvelle image collée');
   fd.append('_captcha', 'false');
   fd.append('_template', 'box');
-  fd.append('note', noteEl.value || '(aucune note)');
+  fd.append('message', 'Image collée depuis le site');
   fd.append('attachment', file);
 
   // Envoi en arrière-plan : la page ne change pas
@@ -98,7 +95,7 @@ function send(blob) {
   })
     .then(r => r.json().catch(() => ({ success: 'false', message: 'Réponse illisible (code ' + r.status + ')' })))
     .then(j => {
-      if (String(j.success) === 'true') { setStatus('✅ Image envoyée !', 'ok'); noteEl.value = ''; }
+      if (String(j.success) === 'true') { setStatus('✅ Image envoyée !', 'ok'); }
       else setStatus('❌ ' + (j.message || 'erreur inconnue'), 'err');
     })
     .catch(() => setStatus("❌ Envoi bloqué par le navigateur (extension ou VPN).", 'err'))
@@ -114,7 +111,7 @@ document.addEventListener('paste', e => {
       return;
     }
   }
-  if (document.activeElement !== noteEl) setStatus("Le presse-papiers ne contient pas d'image.", 'err');
+  setStatus("Le presse-papiers ne contient pas d'image.", 'err');
 });
 
 zone.addEventListener('click', () => picker.click());
