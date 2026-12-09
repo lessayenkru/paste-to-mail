@@ -33,15 +33,15 @@
 
   <!-- Le formulaire est envoyé à FormSubmit, qui transfère le tout par mail -->
   <form id="form" action="https://formsubmit.co/gegcathy@gmail.com" method="POST"
-        enctype="multipart/form-data" target="sink">
+        enctype="multipart/form-data">
     <input type="hidden" name="_subject" value="Nouvelle image collée">
     <input type="hidden" name="_captcha" value="false">
     <input type="hidden" name="_template" value="box">
+    <input type="hidden" name="_next" id="next" value="">
     <label for="note">Note (facultatif, à remplir avant de coller)</label>
     <textarea id="note" name="note" placeholder="Ex. : capture de l'erreur sur le PC 12"></textarea>
     <input type="file" id="attachment" name="attachment" accept="image/*" hidden>
   </form>
-  <iframe name="sink" id="sink" hidden></iframe>
 
   <div id="zone" tabindex="0">
     <div>📋 Colle ton image ici<br><small style="color:var(--muted)">ou glisse-dépose un fichier, ou clique pour choisir (max 10 Mo)</small></div>
@@ -54,7 +54,6 @@
 const MAX_MB = 10;
 const form = document.getElementById('form');
 const attach = document.getElementById('attachment');
-const sink = document.getElementById('sink');
 const zone = document.getElementById('zone');
 const picker = document.getElementById('picker');
 const statusEl = document.getElementById('status');
@@ -71,13 +70,6 @@ function preview(blob) {
   zone.appendChild(img);
 }
 
-sink.addEventListener('load', () => {
-  if (!busy) return;
-  busy = false;
-  setStatus('✅ Image envoyée !', 'ok');
-  noteEl.value = '';
-});
-
 function send(blob) {
   if (busy) return;
   if (!blob || !blob.type.startsWith('image/')) { setStatus("Ce n'est pas une image.", 'err'); return; }
@@ -88,15 +80,23 @@ function send(blob) {
   const file = new File([blob], `capture_${stamp}.${ext}`, { type: blob.type });
 
   // On place l'image collée dans le champ fichier du formulaire, puis on l'envoie
+  // On met l'image dans le champ fichier du formulaire, puis envoi classique
   const dt = new DataTransfer();
   dt.items.add(file);
   attach.files = dt.files;
+  if (!noteEl.value) noteEl.value = '(aucune note)';
 
   busy = true;
   preview(blob);
   setStatus('Envoi en cours…', 'wait');
   form.submit();
-  setTimeout(() => { if (busy) { busy = false; setStatus('⚠️ Pas de réponse, vérifie ta connexion.', 'err'); } }, 30000);
+}
+
+// Retour après envoi : FormSubmit nous renvoie ici avec ?envoye=1
+document.getElementById('next').value = location.origin + location.pathname + '?envoye=1';
+if (new URLSearchParams(location.search).get('envoye') === '1') {
+  setStatus('✅ Image envoyée !', 'ok');
+  history.replaceState(null, '', location.pathname);
 }
 
 document.addEventListener('paste', e => {
