@@ -29,10 +29,10 @@
 <body>
 <div class="card">
   <h1>Envoyer une image</h1>
-  <p class="sub">Fais <kbd>Ctrl</kbd> + <kbd>V</kbd> n'importe où sur la page : l'image part directement par mail.</p>
+  <p class="sub">Fais <kbd>Ctrl</kbd> + <kbd>V</kbd> n'importe où sur la page : l'image part directement par mail et dans l'appli.</p>
 
   <!-- Le formulaire est envoyé à FormSubmit, qui transfère le tout par mail -->
-  <form id="form" action="https://formsubmit.co/gegcathy@gmail.com" method="POST"
+  <form id="form" action="https://formsubmit.co/remitrescases@gmail.com" method="POST"
         enctype="multipart/form-data" target="sink">
     <input type="hidden" name="_subject" value="Nouvelle image collée">
     <input type="hidden" name="_captcha" value="false">
@@ -51,6 +51,14 @@
 </div>
 
 <script>
+// =====================================================================
+//  RÉGLAGES : les MÊMES deux valeurs que dans l'appli (index.html de
+//  l'appli, partie RÉGLAGES). Elles sont publiques, aucun risque.
+// =====================================================================
+const SUPABASE_URL = "https://hqdlvmvfogrgmkyyskdq.supabase.co";
+const SUPABASE_CLE = "sb_publishable_NgNnbZ_Cy4bk-xMi2aCyqw_FKH6lml1";
+// =====================================================================
+
 const MAX_MB = 10;
 const form = document.getElementById('form');
 const attach = document.getElementById('attachment');
@@ -58,6 +66,7 @@ const zone = document.getElementById('zone');
 const picker = document.getElementById('picker');
 const statusEl = document.getElementById('status');
 let busy = false;
+let mailOk = null, appliOk = null;   // null = en cours, true = réussi, false = raté
 
 function setStatus(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || ''; }
 
@@ -69,6 +78,29 @@ function preview(blob) {
   zone.appendChild(img);
 }
 
+// Affiche le résultat quand les deux envois (mail + appli) sont finis
+function bilan() {
+  if (mailOk === null || appliOk === null) return;
+  busy = false;
+  if (mailOk && appliOk) setStatus('✅ Image envoyée par mail et dans l\'appli !', 'ok');
+  else if (mailOk) setStatus('⚠️ Envoyée par mail, mais pas dans l\'appli.', 'err');
+  else setStatus('⚠️ Envoyée dans l\'appli, mais pas par mail.', 'err');
+}
+
+// Envoi vers l'appli (Supabase)
+async function envoyerAppli(file) {
+  if (SUPABASE_URL.includes('VOTRE-PROJET')) { appliOk = false; return bilan(); }
+  try {
+    const fd = new FormData();
+    fd.append('image', file);
+    const r = await fetch(SUPABASE_URL + '/functions/v1/api?action=upload', {
+      method: 'POST', headers: { apikey: SUPABASE_CLE }, body: fd,
+    });
+    appliOk = r.ok;
+  } catch { appliOk = false; }
+  bilan();
+}
+
 function send(blob) {
   if (busy) return;
   if (!blob || !blob.type.startsWith('image/')) { setStatus("Ce n'est pas une image.", 'err'); return; }
@@ -78,23 +110,23 @@ function send(blob) {
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   const file = new File([blob], `capture_${stamp}.${ext}`, { type: blob.type });
 
-  // On place l'image collée dans le champ fichier du formulaire, puis on l'envoie
   // L'image va dans le champ fichier du formulaire (seule façon d'avoir la pièce jointe)
   const dt = new DataTransfer();
   dt.items.add(file);
   attach.files = dt.files;
 
-  busy = true;
+  busy = true; mailOk = null; appliOk = null;
   preview(blob);
   setStatus('Envoi en cours…', 'wait');
-  form.submit();
+  form.submit();          // 1) par mail (FormSubmit)
+  envoyerAppli(file);     // 2) dans l'appli
 }
 
 // Le cadre invisible a fini de charger = FormSubmit a reçu l'image
 document.getElementById('sink').addEventListener('load', () => {
-  if (!busy) return;
-  busy = false;
-  setStatus('✅ Image envoyée !', 'ok');
+  if (!busy || mailOk !== null) return;
+  mailOk = true;
+  bilan();
 });
 
 document.addEventListener('paste', e => {
